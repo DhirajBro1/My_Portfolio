@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 
 /**
- * Script to upload AgriFarm.apk to MongoDB GridFS
- * Run: node scripts/upload-apk.js
+ * Upload an APK from public/ to MongoDB GridFS.
+ * Run: node scripts/upload-apk.js [AgriFarm.apk|Ledger_MS.apk]
  */
 
 async function uploadAPK() {
@@ -20,6 +20,14 @@ async function uploadAPK() {
     process.exit(1);
   }
 
+  const allowedFiles = new Set(['AgriFarm.apk', 'Ledger_MS.apk']);
+  const filename = process.argv[2] || 'AgriFarm.apk';
+  if (!allowedFiles.has(filename)) {
+    console.error(`❌ Unsupported APK filename: ${filename}`);
+    console.error(`Choose one of: ${[...allowedFiles].join(', ')}`);
+    process.exit(1);
+  }
+
   const dbName = process.env.MONGODB_DB || 'portfolio';
   const client = new MongoClient(uri);
 
@@ -29,7 +37,7 @@ async function uploadAPK() {
     const db = client.db(dbName);
     const bucket = new GridFSBucket(db);
 
-    const apkPath = path.join(process.cwd(), 'public', 'AgriFarm.apk');
+    const apkPath = path.join(process.cwd(), 'public', filename);
 
     // Check if file exists
     if (!fs.existsSync(apkPath)) {
@@ -40,32 +48,39 @@ async function uploadAPK() {
     const stats = fs.statSync(apkPath);
     console.log(`📦 Found APK: ${(stats.size / (1024 * 1024)).toFixed(2)} MB`);
 
-    // Check if file already exists in GridFS and delete it
-    const existingFile = await db.collection('fs.files').findOne({ filename: 'AgriFarm.apk' });
-    if (existingFile) {
-      console.log('🗑️  Removing existing APK from GridFS...');
-      await bucket.delete(existingFile._id);
-    }
+    // Keep the existing APK available unless the replacement uploads successfully.
+    const existingFiles = await db.collection('fs.files').find({ filename }).toArray();
 
     // Upload the APK
     console.log('⏳ Uploading APK to MongoDB GridFS...');
-    const uploadStream = bucket.openUploadStream('AgriFarm.apk');
+    const uploadStream = bucket.openUploadStream(filename);
     const fileStream = fs.createReadStream(apkPath);
 
     await new Promise((resolve, reject) => {
+      fileStream.on('error', reject);
       fileStream
         .pipe(uploadStream)
-        .on('finish', () => {
-          console.log('✅ APK uploaded successfully to MongoDB!');
-          resolve(null);
-        })
+        .on('finish', resolve)
         .on('error', reject);
     });
 
     // Verify upload
-    const uploadedFile = await db.collection('fs.files').findOne({ filename: 'AgriFarm.apk' });
-    console.log(`✨ File ID: ${uploadedFile?._id}`);
-    console.log(`📥 Download available at: /api/apk`);
+    const uploadedFile = await db.collection('fs.files').findOne({
+      _id: uploadStream.id,
+      filename,
+    });
+    if (!uploadedFile) {
+      throw new Error('Upload completed but the file could not be verified in GridFS.');
+    }
+
+    for (const existingFile of existingFiles) {
+      console.log('🗑️  Removing previous APK from GridFS...');
+      await bucket.delete(existingFile._id);
+    }
+
+    console.log('✅ APK uploaded successfully to MongoDB!');
+    console.log(`✨ File ID: ${uploadedFile._id}`);
+    console.log(`📥 Download available at: /api/apk?file=${filename}`);
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     console.error('❌ Error:', message);

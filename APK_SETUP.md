@@ -1,6 +1,6 @@
-# AgriFarm APK Download Setup
+# APK Download Setup
 
-Your portfolio now supports downloading the AgriFarm APK app directly from the website!
+Your portfolio supports downloading the AgriFarm and Ledger_MS APKs directly from the website.
 
 ## How It Works
 
@@ -12,16 +12,23 @@ Your portfolio now supports downloading the AgriFarm APK app directly from the w
 
 ### 1. Upload APK to MongoDB (One-time)
 
-Run this command to upload your APK to MongoDB:
+Run this command to upload the AgriFarm APK to MongoDB:
 
 ```bash
 node scripts/upload-apk.js
 ```
 
-This will:
-- Read `public/AgriFarm.apk`
+To replace the Ledger_MS APK in MongoDB with the version in `public/`, run:
+
+```bash
+node scripts/upload-apk.js Ledger_MS.apk
+```
+
+The script will:
+- Read the selected APK from `public/`
 - Upload it to MongoDB GridFS
-- Make it available for download via `/api/apk`
+- Replace any existing GridFS entries with that filename
+- Make it available for download via `/api/apk?file=<filename>`
 
 ### 2. Test the Download
 
@@ -35,13 +42,13 @@ Once deployed, users can:
 
 1. Navigate to your portfolio
 2. Scroll to the "Featured Projects" section
-3. Find the **AgriFarm App** card (first project)
-4. Click **"Download APK"** button
-5. The app downloads directly to their device
+3. Find the relevant project card
+4. Click its **"Download APK"** button
+5. The APK downloads directly to their device
 
 ## File Locations
 
-- **APK File**: `public/AgriFarm.apk` (105 MB)
+- **APK Files**: `public/AgriFarm.apk` and `public/Ledger_MS.apk`
 - **API Endpoint**: `app/api/apk/route.ts`
 - **Project Card**: `app/components/ProjectsSection.tsx`
 - **Upload Script**: `scripts/upload-apk.js`
@@ -58,8 +65,8 @@ Once deployed, users can:
 If the download doesn't work:
 
 1. Check if MongoDB connection is active
-2. Run `node scripts/upload-apk.js` again
-3. Verify the APK file exists in `public/AgriFarm.apk`
+2. Run `node scripts/upload-apk.js [AgriFarm.apk|Ledger_MS.apk]` again
+3. Verify the selected APK file exists in `public/`
 4. Check the console for error messages
 
 ---
