@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { Readable } from 'node:stream';
+import { createTigrisDownloadUrl } from '@/lib/tigris';
 import { getAcademicDb, isAcademicAdmin, parseObjectId, type ResourceRecord } from '@/lib/bct2083';
 
 export const runtime = 'nodejs';
@@ -22,13 +23,26 @@ export async function GET(
     if (resource.status === 'pending' && !isAcademicAdmin(request)) return NextResponse.json({ error: 'Resource not found' }, { status: 404 });
 
     const disposition = request.nextUrl.searchParams.get('disposition') === 'attachment' ? 'attachment' : 'inline';
+    const extension = resource.contentType === 'application/pdf' ? 'pdf' : resource.contentType === 'image/jpeg' ? 'jpg' : 'png';
+    const safeName = resource.filename || `${resource.title}.${extension}`;
+    if (resource.storageProvider === 'tigris') {
+      if (!resource.storageKey) return NextResponse.json({ error: 'Resource file is unavailable' }, { status: 404 });
+      const signedUrl = await createTigrisDownloadUrl({
+        key: resource.storageKey,
+        contentType: resource.contentType,
+        filename: safeName,
+        disposition,
+      });
+      return NextResponse.redirect(signedUrl, { headers: { 'Cache-Control': 'private, no-store' } });
+    }
+    if (!resource.fileId) return NextResponse.json({ error: 'Resource file is unavailable' }, { status: 404 });
+
     const downloadStream = bucket.openDownloadStream(resource.fileId);
     downloadStream.on('error', (error) => console.error(`GridFS read failed for ${id}:`, error));
-    const safeName = encodeURIComponent(resource.filename || `${resource.title}.${resource.contentType === 'application/pdf' ? 'pdf' : resource.contentType === 'image/jpeg' ? 'jpg' : 'png'}`);
     return new Response(Readable.toWeb(downloadStream) as ReadableStream, {
       headers: {
         'Content-Type': resource.contentType,
-        'Content-Disposition': `${disposition}; filename*=UTF-8''${safeName}`,
+        'Content-Disposition': `${disposition}; filename*=UTF-8''${encodeURIComponent(safeName)}`,
         'Content-Length': String(resource.size),
         'Cache-Control': 'public, max-age=3600, s-maxage=86400',
         'X-Content-Type-Options': 'nosniff',

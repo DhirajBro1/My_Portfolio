@@ -2,6 +2,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import { GridFSBucket, ObjectId } from 'mongodb';
 import type { NextRequest } from 'next/server';
 import clientPromise from './mongodb';
+import { deleteTigrisObject } from './tigris';
 import { ACADEMIC_FILE_MIME_TYPES, RESOURCE_CATEGORIES } from '@/app/BCT2083/constants';
 
 export { RESOURCE_CATEGORIES };
@@ -29,7 +30,9 @@ export interface ResourceRecord {
   status?: 'pending' | 'approved' | 'deleting';
   category: ResourceCategory;
   description: string;
-  fileId: ObjectId;
+  fileId?: ObjectId;
+  storageProvider?: 'gridfs' | 'tigris';
+  storageKey?: string;
   filename: string;
   contentType: (typeof ACADEMIC_FILE_MIME_TYPES)[number];
   size: number;
@@ -150,6 +153,16 @@ export function serializeResource(resource: ResourceRecord) {
 export async function getAcademicCategoryNames(db: import('mongodb').Db) {
   const custom = await db.collection<{ name: string }>('categories').find().sort({ name: 1 }).toArray();
   return [...new Set([...RESOURCE_CATEGORIES, ...custom.map((category) => category.name)])];
+}
+
+export async function deleteResourceFile(resource: Pick<ResourceRecord, 'storageProvider' | 'storageKey' | 'fileId'>, bucket: GridFSBucket) {
+  if (resource.storageProvider === 'tigris') {
+    if (!resource.storageKey) throw new Error('Tigris resource is missing its object key');
+    await deleteTigrisObject(resource.storageKey);
+    return;
+  }
+  if (!resource.fileId) throw new Error('GridFS resource is missing its file ID');
+  await bucket.delete(resource.fileId);
 }
 
 export function parseObjectId(value: string) {

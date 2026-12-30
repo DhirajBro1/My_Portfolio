@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getAcademicCategoryNames, getAcademicDb, isAcademicAdmin, parseObjectId, type ResourceRecord, type SubjectRecord } from '@/lib/bct2083';
+import { deleteResourceFile, getAcademicCategoryNames, getAcademicDb, isAcademicAdmin, parseObjectId, type ResourceRecord, type SubjectRecord } from '@/lib/bct2083';
 
 export const runtime = 'nodejs';
 
@@ -71,10 +71,10 @@ export async function PATCH(
       const contribution = await resources.findOneAndUpdate({ _id: objectId, status: 'pending' }, { $set: { status: 'deleting' } }, { returnDocument: 'after' });
       if (!contribution) return NextResponse.json({ error: 'Pending contribution not found' }, { status: 404 });
       try {
-        await bucket.delete(contribution.fileId);
+        await deleteResourceFile(contribution, bucket);
       } catch (error) {
         await resources.updateOne({ _id: objectId }, { $set: { status: 'pending' } }).catch(() => undefined);
-        console.error(`GridFS delete failed for rejected contribution ${id}:`, error);
+        console.error(`Stored file delete failed for rejected contribution ${id}:`, error);
         return NextResponse.json({ error: 'Could not remove the submitted file' }, { status: 502 });
       }
       await resources.deleteOne({ _id: objectId, status: 'deleting' });
@@ -107,18 +107,18 @@ export async function DELETE(
     if (!resource) return NextResponse.json({ error: 'Resource not found' }, { status: 404 });
 
     try {
-      await bucket.delete(resource.fileId);
+      await deleteResourceFile(resource, bucket);
     } catch (error) {
       await resources.updateOne({ _id: objectId }, { $unset: { status: '' } }).catch((rollbackError) => {
         console.error('Unable to restore resource after GridFS deletion failure:', rollbackError);
       });
-      console.error(`GridFS delete failed for resource ${id}:`, error);
+      console.error(`Stored file delete failed for resource ${id}:`, error);
       return NextResponse.json({ error: 'Document file could not be removed; the resource remains available' }, { status: 502 });
     }
 
     const deletion = await resources.deleteOne({ _id: objectId, status: 'deleting' });
     if (!deletion.deletedCount) {
-      console.error(`GridFS file ${resource.fileId} was removed, but resource metadata ${id} remains marked for cleanup`);
+      console.error(`Resource file was removed, but resource metadata ${id} remains marked for cleanup`);
       return NextResponse.json({ error: 'File removed; metadata cleanup is pending' }, { status: 500 });
     }
     return NextResponse.json({ success: true });

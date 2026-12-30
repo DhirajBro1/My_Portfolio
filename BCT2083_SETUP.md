@@ -1,6 +1,6 @@
 # BCT 2083 Academic Resource Hub
 
-The portal is implemented inside the existing Next.js App Router application. It uses the existing `lib/mongodb.ts` connection and the default MongoDB GridFS bucket, so no second database or external file-storage account is required.
+The portal is implemented inside the existing Next.js App Router application. MongoDB stores subjects and resource metadata using the existing `lib/mongodb.ts` connection. New resource files are stored in a private Tigris S3-compatible bucket; older resources without a storage provider marker continue to use the existing GridFS bucket.
 
 ## Environment
 
@@ -12,12 +12,24 @@ BCT2083_ADMIN_SESSION_SECRET=<long-random-secret>
 
 Generate a value with `openssl rand -base64 32`. Do not prefix this variable with `NEXT_PUBLIC_`. The admin session is signed, HttpOnly, SameSite=Lax, and expires after 12 hours. The academic admin API is disabled until both `ADMIN_PW` and `BCT2083_ADMIN_SESSION_SECRET` are configured.
 
+Configure Tigris credentials in local `.env.local` and in the deployment provider. Use a bucket-scoped read/write access key; do not enable organization-wide admin access or public bucket access.
+
+```dotenv
+TIGRIS_STORAGE_ACCESS_KEY_ID=<tigris-access-key-id>
+TIGRIS_STORAGE_SECRET_ACCESS_KEY=<tigris-secret-access-key>
+TIGRIS_STORAGE_ENDPOINT=https://t3.storage.dev
+TIGRIS_STORAGE_BUCKET_NAME=bct2083-resources-prod
+TIGRIS_STORAGE_REGION=auto
+```
+
+These variables must remain server-only. Never prefix them with `NEXT_PUBLIC_` or commit `.env.local`.
+
 ## MongoDB collections
 
 - `subjects`: subject name, slug, course code, description, creation date.
-- `resources`: searchable document metadata and its `fileId` in GridFS.
+- `resources`: searchable document metadata and either a Tigris `storageKey` or a legacy GridFS `fileId`.
 - `announcements`: reserved for portal announcements; an index is initialized with the portal collections.
-- `fs.files` and `fs.chunks`: PDF bytes stored by MongoDB GridFS.
+- `fs.files` and `fs.chunks`: bytes for resources created before the Tigris migration.
 
 The first public subject request inserts replaceable sample subjects if the collection is empty. The first academic API request initializes indexes. Sample subjects can be removed or replaced through the admin dashboard.
 
@@ -25,12 +37,12 @@ The first public subject request inserts replaceable sample subjects if the coll
 
 - `GET /api/bct2083/subjects`: public subject list and resource counts.
 - `GET /api/bct2083/resources`: public paginated search, category/subject filters, and upload-date sorting.
-- `GET /api/bct2083/resources/:id/file`: streamed inline PDF preview; `?disposition=attachment` downloads it.
-- `POST /api/bct2083/resources`: authenticated raw-body PDF upload, streamed into GridFS.
+- `GET /api/bct2083/resources/:id/file`: access-controlled preview/download; Tigris objects use short-lived signed URLs and legacy GridFS objects remain streamed by the API.
+- `POST /api/bct2083/resources`: accepts PDF, JPEG, and PNG raw-body uploads, streamed to private Tigris storage.
 - `PUT` and `DELETE /api/bct2083/resources/:id`: authenticated metadata edit and file/resource deletion.
 - `POST`, `GET`, and `DELETE /api/bct2083/admin/session`: admin sign-in, session check, and sign-out.
 - `POST` and `DELETE /api/bct2083/subjects`: authenticated subject management.
 
-PDF uploads are limited to 25 MB and validated by declared MIME type, filename extension, and the `%PDF-` file signature. Public document endpoints are read-only. Resource metadata is inserted only after GridFS upload succeeds; failed metadata insertion triggers a GridFS cleanup attempt. Deletion first marks metadata as pending so the public API will not expose a broken document if GridFS deletion fails.
+Uploads are limited to 25 MB and validated by declared MIME type, filename extension, and file signature. Public document endpoints are read-only; pending contributions are accessible only to an authenticated administrator. Resource metadata is inserted only after Tigris upload succeeds; failed metadata insertion triggers an object cleanup attempt. Deletion first hides metadata, then deletes the object from its provider. Existing GridFS files remain in MongoDB until explicitly migrated and removed.
 
-The portfolio's existing `/api/apk` GridFS code remains unchanged. Academic APIs reuse its bucket convention and the shared MongoDB connection instead of opening separate clients.
+The portfolio's existing `/api/apk` GridFS code remains unchanged. Academic metadata continues to reuse the shared MongoDB connection; Tigris is used only for new BCT 2083 resource file bytes.

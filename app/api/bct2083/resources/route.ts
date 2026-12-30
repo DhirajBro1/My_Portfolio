@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { Upload } from '@aws-sdk/lib-storage';
+import { deleteTigrisObject, getTigrisBucketName, getTigrisClient } from '@/lib/tigris';
 import {
   getAcademicDb,
   getAcademicCategoryNames,
@@ -102,21 +104,16 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const { db, bucket } = await getAcademicDb();
+    const { db } = await getAcademicDb();
     const subject = await db.collection<SubjectRecord>('subjects').findOne({ slug: metadata.subjectSlug });
     if (!subject) return NextResponse.json({ error: 'Selected subject does not exist' }, { status: 400 });
     if (!(await getAcademicCategoryNames(db)).includes(metadata.category ?? '')) return NextResponse.json({ error: 'Selected category does not exist' }, { status: 400 });
 
     const { ObjectId } = await import('mongodb');
     const { Readable, Transform } = await import('node:stream');
-    const { pipeline } = await import('node:stream/promises');
-    const fileId = new ObjectId();
+    const resourceId = new ObjectId();
     const extension = fileExtension === 'jpeg' ? 'jpg' : fileExtension;
-    const storedFilename = `bct2083-${fileId}.${extension}`;
-    const upload = bucket.openUploadStream(storedFilename, {
-      id: fileId,
-      metadata: { portal: 'BCT2083', title, contentType },
-    });
+    const storageKey = `bct2083/${resourceId}.${extension}`;
     let bytes = 0;
     let prefix = Buffer.alloc(0);
     const validator = new Transform({
@@ -139,13 +136,39 @@ export async function POST(request: NextRequest) {
       },
     });
 
+    let bucketName: string;
+    let s3Client;
     try {
-      await pipeline(Readable.fromWeb(request.body as import('node:stream/web').ReadableStream), validator, upload);
+      bucketName = getTigrisBucketName();
+      s3Client = getTigrisClient();
     } catch (error) {
-      await bucket.delete(fileId).catch(() => undefined);
-      const message = error instanceof Error ? error.message : 'PDF upload failed';
-      const status = message.includes('25 MB') ? 413 : 400;
-      return NextResponse.json({ error: message }, { status });
+      console.error('Tigris storage configuration error:', error);
+      return NextResponse.json({ error: 'Tigris storage is not configured on the server' }, { status: 503 });
+    }
+
+    try {
+      const fileStream = Readable.fromWeb(request.body as import('node:stream/web').ReadableStream).pipe(validator);
+      await new Upload({
+        client: s3Client,
+        params: {
+          Bucket: bucketName,
+          Key: storageKey,
+          Body: fileStream,
+          ContentType: contentType,
+          Metadata: { portal: 'bct2083', 'resource-id': String(resourceId) },
+        },
+        queueSize: 2,
+        partSize: 5 * 1024 * 1024,
+        leavePartsOnError: false,
+      }).done();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'File upload failed';
+      await deleteTigrisObject(storageKey).catch(() => undefined);
+      const isFileValidationError = message.includes('25 MB') || message.includes('File is empty') || message.includes('File content');
+      console.error('Tigris upload failed:', error);
+      return NextResponse.json({ error: isFileValidationError ? message : 'Unable to upload file to storage' }, {
+        status: message.includes('25 MB') ? 413 : isFileValidationError ? 400 : 502,
+      });
     }
 
     const resource: Omit<ResourceRecord, '_id'> = {
@@ -156,7 +179,8 @@ export async function POST(request: NextRequest) {
       subjectSemester: subject.semester ?? 1,
       category: metadata.category as ResourceRecord['category'],
       description,
-      fileId,
+      storageProvider: 'tigris',
+      storageKey,
       filename: fileName.slice(0, 180),
       contentType: contentType as ResourceRecord['contentType'],
       size: bytes,
@@ -166,14 +190,14 @@ export async function POST(request: NextRequest) {
     };
 
     try {
-      const result = await db.collection('resources').insertOne(resource);
+      await db.collection('resources').insertOne({ ...resource, _id: resourceId });
       return NextResponse.json({
-        ...serializeResource({ ...resource, _id: result.insertedId }),
+        ...serializeResource({ ...resource, _id: resourceId }),
         status: resource.status,
         message: isAdminUpload ? 'Resource uploaded' : 'Contribution received and is awaiting review',
       }, { status: 201 });
     } catch (error) {
-      await bucket.delete(fileId).catch((cleanupError) => console.error('GridFS cleanup failed after metadata insert error:', cleanupError));
+      await deleteTigrisObject(storageKey).catch((cleanupError) => console.error('Tigris cleanup failed after metadata insert error:', cleanupError));
       throw error;
     }
   } catch (error) {
