@@ -6,7 +6,7 @@ export default function robots(): MetadataRoute.Robots {
       {
         userAgent: "*",
         allow: "/",
-        disallow: ["/admin/", "/api/"],
+        disallow: ["/admin/", "/BCT2083/admin", "/api/"],
       },
     ],
     sitemap: "https://dhirojpandit.com.np/sitemap.xml",

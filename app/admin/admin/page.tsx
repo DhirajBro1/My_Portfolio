@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { Trash2 } from 'lucide-react';
+import AdminDashboard from '@/app/BCT2083/admin/AdminDashboard';
 
 interface Comment {
   _id: string;
@@ -13,22 +14,23 @@ interface Comment {
 
 export default function AdminPanel() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [checkingAuth, setCheckingAuth] = useState(true);
   const [password, setPassword] = useState('');
   const [passwordError, setPasswordError] = useState('');
   const [comments, setComments] = useState<Comment[]>([]);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<'all' | 'messages' | 'ratings'>('all');
-  const [tab, setTab] = useState<'submissions' | 'analytics'>('submissions');
+  const [tab, setTab] = useState<'submissions' | 'analytics' | 'academic'>('submissions');
   const [lastUpdated, setLastUpdated] = useState('');
   const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
 
-  // Check authentication on mount
   useEffect(() => {
-    const auth = localStorage.getItem('adminAuth');
-    if (auth === 'true') {
-      setIsAuthenticated(true);
-    }
+    fetch('/api/bct2083/admin/session')
+      .then((response) => response.json() as Promise<{ authenticated: boolean }>)
+      .then((data) => setIsAuthenticated(data.authenticated))
+      .catch(() => setIsAuthenticated(false))
+      .finally(() => setCheckingAuth(false));
   }, []);
 
   // Update timestamp only on client
@@ -60,7 +62,6 @@ export default function AdminPanel() {
         return;
       }
 
-      localStorage.setItem('adminAuth', 'true');
       setIsAuthenticated(true);
       setPassword('');
     } catch {
@@ -68,8 +69,8 @@ export default function AdminPanel() {
     }
   };
 
-  const handleLogout = () => {
-    localStorage.removeItem('adminAuth');
+  const handleLogout = async () => {
+    await fetch('/api/bct2083/admin/session', { method: 'DELETE' });
     setIsAuthenticated(false);
     setComments([]);
     setPassword('');
@@ -109,7 +110,8 @@ export default function AdminPanel() {
     }
   };
 
-  // Login Page
+  if (checkingAuth) return <div className="min-h-screen bg-gray-900 p-8"><div className="mx-auto h-10 max-w-5xl animate-pulse rounded bg-gray-800" /></div>;
+
   if (!isAuthenticated) {
     return (
       <div className="min-h-screen bg-gradient-to-br from-gray-900 to-gray-800 flex items-center justify-center p-4">
@@ -156,6 +158,10 @@ export default function AdminPanel() {
         </div>
       </div>
     );
+  }
+
+  if (tab === 'academic') {
+    return <div className="min-h-screen bg-slate-50 text-slate-950"><div className="mx-auto max-w-7xl px-4 pt-6 sm:px-6 lg:px-8"><button type="button" onClick={() => setTab('submissions')} className="rounded-md border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:border-blue-300 hover:text-blue-800">Back to website admin</button></div><AdminDashboard onSignOut={() => { void handleLogout(); }} /></div>;
   }
 
   // Admin Dashboard
@@ -235,7 +241,7 @@ export default function AdminPanel() {
 
         {/* Tab Navigation */}
         <div className="flex gap-4 mb-8">
-          {(['submissions', 'analytics'] as const).map((tabName) => (
+          {(['submissions', 'analytics', 'academic'] as const).map((tabName) => (
             <button
               key={tabName}
               onClick={() => setTab(tabName)}
@@ -245,7 +251,7 @@ export default function AdminPanel() {
                   : 'bg-gray-800 text-gray-400 hover:bg-gray-700'
               }`}
             >
-              {tabName === 'submissions' ? 'Submissions' : 'Analytics'}
+              {tabName === 'submissions' ? 'Submissions' : tabName === 'analytics' ? 'Analytics' : 'BCT 2083'}
             </button>
           ))}
         </div>

@@ -13,6 +13,7 @@ export default function Header() {
     { href: '#projects', label: 'Projects' },
     { href: '#skills', label: 'Skills' },
     { href: '#contact', label: 'Contact' },
+    { href: '/BCT2083', label: 'BCT 2083' },
   ];
 
   useEffect(() => {

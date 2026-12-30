@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import Script from "next/script";
+import { AcademicThemeProvider } from "./BCT2083/components/AcademicTheme";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -115,7 +116,7 @@ export default function RootLayout({
         >
           Skip to content
         </a>
-        {children}
+        <AcademicThemeProvider>{children}</AcademicThemeProvider>
       </body>
     </html>
   );
