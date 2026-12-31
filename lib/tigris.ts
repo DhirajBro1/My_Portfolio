@@ -1,4 +1,4 @@
-import { DeleteObjectCommand, GetObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 
 let client: S3Client | undefined;
@@ -49,4 +49,30 @@ export async function createTigrisDownloadUrl({
     ResponseContentType: contentType,
     ResponseContentDisposition: `${disposition}; filename*=UTF-8''${encodedFilename}`,
   }), { expiresIn: 15 * 60 });
+}
+
+export async function createTigrisUploadUrl({ key, contentType, size }: { key: string; contentType: string; size: number }) {
+  return getSignedUrl(getTigrisClient(), new PutObjectCommand({
+    Bucket: getTigrisBucketName(),
+    Key: key,
+    ContentType: contentType,
+    ContentLength: size,
+  }), { expiresIn: 5 * 60 });
+}
+
+export async function inspectTigrisObject(key: string) {
+  const client = getTigrisClient();
+  const bucket = getTigrisBucketName();
+  const head = await client.send(new HeadObjectCommand({ Bucket: bucket, Key: key }));
+  const byteCount = head.ContentLength ?? 0;
+  const contentType = head.ContentType ?? '';
+  const signatureLength = contentType === 'application/pdf' ? 5 : contentType === 'image/png' ? 8 : 3;
+  const result = await client.send(new GetObjectCommand({
+    Bucket: bucket,
+    Key: key,
+    Range: `bytes=0-${signatureLength - 1}`,
+  }));
+  if (!result.Body) throw new Error('Uploaded file could not be read');
+  const signature = Buffer.from(await result.Body.transformToByteArray());
+  return { byteCount, contentType, signature };
 }

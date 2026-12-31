@@ -245,6 +245,15 @@ body a {
   background: linear-gradient(135deg, #10243b 0%, #111c2e 68%, #123047 100%);
 }
 
+.academic-theme .academic-contribute-button {
+  background-color: #1d4ed8;
+  color: #ffffff !important;
+}
+
+.academic-theme .academic-contribute-button:hover {
+  background-color: #1e40af;
+}
+
 @media (prefers-color-scheme: dark) {
   .academic-theme:not([data-theme]) {
     color-scheme: dark;

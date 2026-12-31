@@ -27,7 +27,9 @@ export interface ResourceRecord {
   subjectName: string;
   subjectYear?: number;
   subjectSemester?: number;
-  status?: 'pending' | 'approved' | 'deleting';
+  status?: 'uploading' | 'pending' | 'approved' | 'deleting';
+  uploadExpiresAt?: Date;
+  publishAfterUpload?: boolean;
   category: ResourceCategory;
   description: string;
   fileId?: ObjectId;

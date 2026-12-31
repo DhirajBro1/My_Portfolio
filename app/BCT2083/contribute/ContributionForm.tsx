@@ -6,6 +6,16 @@ import { ArrowLeft, UploadCloud } from 'lucide-react';
 import { RESOURCE_CATEGORIES } from '../constants';
 
 interface Subject { name: string; slug: string; year: number; semester: number }
+interface UploadSession { id: string; uploadUrl: string; headers: Record<string, string> }
+
+async function readUploadJson<T>(response: Response): Promise<T> {
+  const text = await response.text();
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    throw new Error(text.slice(0, 240) || `Request failed (${response.status})`);
+  }
+}
 
 export default function ContributionForm() {
   const [subjects, setSubjects] = useState<Subject[]>([]);
@@ -45,17 +55,21 @@ export default function ContributionForm() {
     setBusy(true);
     setNotice(null);
     try {
-      const response = await fetch('/api/bct2083/resources', {
+      const response = await fetch('/api/bct2083/resources/upload', {
         method: 'POST',
-        headers: {
-          'Content-Type': file.type || 'application/octet-stream',
-          'X-File-Name': encodeURIComponent(file.name),
-          'X-Resource-Metadata': encodeURIComponent(JSON.stringify(form)),
-        },
-        body: file,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...form, fileName: file.name, contentType: file.type, size: file.size }),
       });
-      const data = await response.json() as { error?: string; message?: string };
-      if (!response.ok) throw new Error(data.error ?? 'Unable to submit resource.');
+      const session = await readUploadJson<UploadSession & { error?: string }>(response);
+      if (!response.ok) throw new Error(session.error ?? 'Unable to prepare upload.');
+      const storageResponse = await fetch(session.uploadUrl, { method: 'PUT', headers: session.headers, body: file });
+      if (!storageResponse.ok) {
+        const errorText = await storageResponse.text();
+        throw new Error(`Storage upload failed (${storageResponse.status}): ${errorText.slice(0, 160)}`);
+      }
+      const completeResponse = await fetch(`/api/bct2083/resources/${session.id}/complete`, { method: 'POST' });
+      const data = await readUploadJson<{ error?: string; message?: string }>(completeResponse);
+      if (!completeResponse.ok) throw new Error(data.error ?? 'Unable to verify uploaded file.');
       setNotice({ error: false, text: data.message ?? 'Contribution submitted for review.' });
       setFile(null);
       const defaultSubject = subjects.find((subject) => subject.year === year && subject.semester === semester);

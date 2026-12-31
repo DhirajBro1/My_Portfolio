@@ -20,6 +20,7 @@ export async function GET(
       status: { $ne: 'deleting' },
     } as never);
     if (!resource) return NextResponse.json({ error: 'Resource not found' }, { status: 404 });
+    if (resource.status === 'uploading' || resource.status === 'deleting') return NextResponse.json({ error: 'Resource not found' }, { status: 404 });
     if (resource.status === 'pending' && !isAcademicAdmin(request)) return NextResponse.json({ error: 'Resource not found' }, { status: 404 });
 
     const disposition = request.nextUrl.searchParams.get('disposition') === 'attachment' ? 'attachment' : 'inline';

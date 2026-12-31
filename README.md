@@ -12,7 +12,7 @@ A modern, full-stack developer portfolio built with Next.js 16, React, TypeScrip
   - Real-time statistics and data filtering
   - Message and rating management
   - 5-second auto-refresh
-- **Tech Stack Icons** - CDN-based SVG icons for technologies
+
 - **Dark Mode Support** - Seamless light/dark theme switching
 - **SEO Optimized** - Meta tags, robots.txt, and sitemap included
 - **Smooth Animations** - Custom keyframe animations (fadeIn, slideIn, pulse-glow, etc.)

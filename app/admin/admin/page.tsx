@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import AdminDashboard from '@/app/BCT2083/admin/AdminDashboard';
+import { useAcademicTheme } from '@/app/BCT2083/components/AcademicTheme';
 
 interface Comment {
   _id: string;
@@ -13,6 +14,7 @@ interface Comment {
 }
 
 export default function AdminPanel() {
+  const { theme } = useAcademicTheme();
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [checkingAuth, setCheckingAuth] = useState(true);
   const [password, setPassword] = useState('');
@@ -161,7 +163,7 @@ export default function AdminPanel() {
   }
 
   if (tab === 'academic') {
-    return <div className="min-h-screen bg-slate-50 text-slate-950"><div className="mx-auto max-w-7xl px-4 pt-6 sm:px-6 lg:px-8"><button type="button" onClick={() => setTab('submissions')} className="rounded-md border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:border-blue-300 hover:text-blue-800">Back to website admin</button></div><AdminDashboard onSignOut={() => { void handleLogout(); }} /></div>;
+    return <div className="academic-theme min-h-screen bg-slate-50 text-slate-950" data-theme={theme ?? undefined}><div className="mx-auto max-w-7xl px-4 pt-6 sm:px-6 lg:px-8"><button type="button" onClick={() => setTab('submissions')} className="rounded-md border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:border-blue-300 hover:text-blue-800">Back to website admin</button></div><AdminDashboard onSignOut={() => { void handleLogout(); }} /></div>;
   }
 
   // Admin Dashboard

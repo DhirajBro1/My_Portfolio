@@ -99,9 +99,9 @@ export default function Dashboard() {
       <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
         {error && <p role="alert" className="mb-6 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{error}. Refresh to retry.</p>}
 
-        <section className="mb-10 flex flex-col justify-between gap-4 rounded-lg border border-blue-200 bg-blue-50 p-5 sm:flex-row sm:items-center sm:p-6">
-          <div><h2 className="text-lg font-bold text-slate-950">Have a resource to share?</h2><p className="mt-1 text-sm text-slate-600">Contributions are reviewed before they appear in the library.</p></div>
-          <Link href="/BCT2083/contribute" className="inline-flex shrink-0 items-center justify-center gap-2 rounded-md bg-blue-700 px-4 py-3 text-sm font-semibold text-white hover:bg-blue-800"><UploadCloud size={17} /> Contribute a resource</Link>
+        <section className="mb-12 flex flex-col justify-between gap-5 rounded-lg border border-blue-300 bg-blue-100 p-6 sm:flex-row sm:items-center sm:p-8">
+          <div><h2 className="text-xl font-bold text-slate-950">Have a resource to share?</h2><p className="mt-2 text-base text-slate-700">Contributions are reviewed before they appear in the library.</p></div>
+          <Link href="/BCT2083/contribute" className="academic-contribute-button inline-flex min-h-14 shrink-0 items-center justify-center gap-2 rounded-md px-5 py-4 text-base font-bold"><UploadCloud size={19} /> Contribute a resource</Link>
         </section>
 
         <section aria-labelledby="quick-access-heading">

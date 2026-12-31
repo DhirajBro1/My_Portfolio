@@ -24,6 +24,8 @@ TIGRIS_STORAGE_REGION=auto
 
 These variables must remain server-only. Never prefix them with `NEXT_PUBLIC_` or commit `.env.local`.
 
+The browser uploads file bytes directly to Tigris using a five-minute, single-object signed URL, avoiding serverless request-body limits. Configure bucket CORS to allow `PUT` and the `Content-Type` header from `http://localhost:3000`, `https://dhirojpandit.com.np`, and `https://admin.dhirojpandit.com.np`. Keep the bucket itself private. If the bucket has a different production origin or local port, add that exact origin too.
+
 ## MongoDB collections
 
 - `subjects`: subject name, slug, course code, description, creation date.
@@ -38,11 +40,12 @@ The first public subject request inserts replaceable sample subjects if the coll
 - `GET /api/bct2083/subjects`: public subject list and resource counts.
 - `GET /api/bct2083/resources`: public paginated search, category/subject filters, and upload-date sorting.
 - `GET /api/bct2083/resources/:id/file`: access-controlled preview/download; Tigris objects use short-lived signed URLs and legacy GridFS objects remain streamed by the API.
-- `POST /api/bct2083/resources`: accepts PDF, JPEG, and PNG raw-body uploads, streamed to private Tigris storage.
+- `POST /api/bct2083/resources/upload`: validates metadata and returns a short-lived signed Tigris upload URL.
+- `POST /api/bct2083/resources/:id/complete`: checks stored size, MIME type, and file signature before marking a resource pending or publishing an admin upload.
 - `PUT` and `DELETE /api/bct2083/resources/:id`: authenticated metadata edit and file/resource deletion.
 - `POST`, `GET`, and `DELETE /api/bct2083/admin/session`: admin sign-in, session check, and sign-out.
 - `POST` and `DELETE /api/bct2083/subjects`: authenticated subject management.
 
-Uploads are limited to 25 MB and validated by declared MIME type, filename extension, and file signature. Public document endpoints are read-only; pending contributions are accessible only to an authenticated administrator. Resource metadata is inserted only after Tigris upload succeeds; failed metadata insertion triggers an object cleanup attempt. Deletion first hides metadata, then deletes the object from its provider. Existing GridFS files remain in MongoDB until explicitly migrated and removed.
+Uploads are limited to 25 MB and validated by declared MIME type, filename extension, expected length, and file signature. Upload sessions expire after five minutes. Public document endpoints are read-only; pending contributions are accessible only to an authenticated administrator. Resource metadata is not published until Tigris upload verification succeeds. Deletion first hides metadata, then deletes the object from its provider. Existing GridFS files remain in MongoDB until explicitly migrated and removed.
 
 The portfolio's existing `/api/apk` GridFS code remains unchanged. Academic metadata continues to reuse the shared MongoDB connection; Tigris is used only for new BCT 2083 resource file bytes.
